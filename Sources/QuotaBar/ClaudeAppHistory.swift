@@ -2,7 +2,7 @@ import Foundation
 
 /// Alternativa para Claude cuando la CLI no tiene sesión: el historial que guarda la app Claude.
 enum ClaudeAppHistory {
-    static let sourceName = "Historial de la app Claude"
+    static var sourceName: String { L("Historial de la app Claude", "Claude app history") }
 
     static func read() -> ProviderStatus? {
         let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Claude")
@@ -22,7 +22,7 @@ enum ClaudeAppHistory {
               let t = (last["t"] as? NSNumber)?.doubleValue, let u = last["u"] as? [String: Any] else { return nil }
         let sampleDate = Date(timeIntervalSince1970: t / 1000)
         var st = ProviderStatus(provider: .claude)
-        for (key, label, kind, span) in [("fh", "Sesión de 5 h", WindowKind.session, 5.0 * 3600), ("sd", "Semanal", WindowKind.weekly, 7.0 * 86400)] {
+        for (key, label, kind, span) in [("fh", L("Sesión de 5 h", "5-hour session"), WindowKind.session, 5.0 * 3600), ("sd", L("Semanal", "Weekly"), WindowKind.weekly, 7.0 * 86400)] {
             guard let v = (u[key] as? NSNumber)?.doubleValue else { continue }
             st.windows.append(QuotaWindow(label: label, kind: kind, rawUsed: v, resetsAt: sampleDate.addingTimeInterval(span), resetIsUpperBound: true))
         }

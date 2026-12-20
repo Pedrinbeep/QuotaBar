@@ -175,14 +175,14 @@ final class QuotaStore: ObservableObject {
                 let stamp = Int(w.resetsAt?.timeIntervalSince1970 ?? 0)
                 if w.exhausted(at: now) {
                     wasExhausted.insert(key)
-                    notify(key: "\(key)|x|\(stamp)", title: "\(id.name): cuota agotada",
-                           body: "\(w.label): sin cuota." + (w.resetsAt.map { " Vuelve a las \(Fmt.clock($0, from: now)) (en \(Fmt.countdown(to: $0, from: now)))." } ?? ""))
+                    notify(key: "\(key)|x|\(stamp)", title: L("\(id.name): cuota agotada", "\(id.name): quota exhausted"),
+                           body: L("\(w.label): sin cuota.", "\(w.label): no quota left.") + (w.resetsAt.map { L(" Vuelve a las \(Fmt.clock($0, from: now)) (en \(Fmt.countdown(to: $0, from: now))).", " Back at \(Fmt.clock($0, from: now)) (in \(Fmt.countdown(to: $0, from: now))).") } ?? ""))
                 } else if rem <= 10 {
-                    notify(key: "\(key)|w|\(stamp)", title: "\(id.name): queda poca cuota",
-                           body: "\(w.label): queda un \(Int(rem.rounded())) %." + (w.resetsAt.map { " Se reinicia a las \(Fmt.clock($0, from: now))." } ?? ""))
+                    notify(key: "\(key)|w|\(stamp)", title: L("\(id.name): queda poca cuota", "\(id.name): quota running low"),
+                           body: L("\(w.label): queda un \(Int(rem.rounded())) %.", "\(w.label): \(Int(rem.rounded()))% left.") + (w.resetsAt.map { L(" Se reinicia a las \(Fmt.clock($0, from: now)).", " Resets at \(Fmt.clock($0, from: now)).") } ?? ""))
                 } else if wasExhausted.contains(key), rem >= 50 {
                     wasExhausted.remove(key)
-                    notify(key: "\(key)|r|\(stamp)", title: "\(id.name): cuota disponible", body: "\(w.label): vuelves a tener cuota.")
+                    notify(key: "\(key)|r|\(stamp)", title: L("\(id.name): cuota disponible", "\(id.name): quota available"), body: L("\(w.label): vuelves a tener cuota.", "\(w.label): you have quota again."))
                 }
             }
         }

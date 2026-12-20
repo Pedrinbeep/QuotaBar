@@ -1,5 +1,9 @@
 import Foundation
 
+/// Idioma de la interfaz: español si el Mac está en español; si no, inglés.
+let isSpanish: Bool = (Locale.preferredLanguages.first ?? "en").lowercased().hasPrefix("es")
+@inline(__always) func L(_ es: String, _ en: String) -> String { isSpanish ? es : en }
+
 enum ProviderID: String, CaseIterable, Codable, Identifiable {
     case codex, claude, antigravity
     var id: String { rawValue }
@@ -70,7 +74,7 @@ enum AGPool: String, CaseIterable, Codable, Identifiable {
         switch self {
         case .gemini: return "Gemini"
         case .claude: return "Claude"
-        case .lowest: return "El más bajo"
+        case .lowest: return L("El más bajo", "Lowest")
         }
     }
 }
@@ -91,11 +95,11 @@ enum Fmt {
 
     static func clock(_ date: Date, from now: Date = Date()) -> String {
         let f = DateFormatter()
-        f.locale = Locale(identifier: "es_ES")
+        f.locale = Locale(identifier: Locale.preferredLanguages.first ?? "en")
         let cal = Calendar.current
-        if cal.isDate(date, inSameDayAs: now) { f.dateFormat = "HH:mm" }
-        else if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(date, inSameDayAs: t) { f.dateFormat = "'mañana' HH:mm" }
-        else { f.dateFormat = "EEE d, HH:mm" }
+        if cal.isDate(date, inSameDayAs: now) { f.setLocalizedDateFormatFromTemplate("HHmm") }
+        else if let t = cal.date(byAdding: .day, value: 1, to: now), cal.isDate(date, inSameDayAs: t) { f.dateFormat = isSpanish ? "'mañana' HH:mm" : "'tomorrow' HH:mm" }
+        else { f.setLocalizedDateFormatFromTemplate("EEEdHHmm") }
         return f.string(from: date)
     }
 

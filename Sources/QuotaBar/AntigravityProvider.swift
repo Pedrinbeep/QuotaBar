@@ -5,7 +5,7 @@ import Foundation
 /// GetUserStatus devuelve, por modelo, la fracción de cuota restante y la hora de reinicio.
 /// Los modelos comparten cuota por familia (Gemini, Claude…), así que se agrupan.
 enum AntigravityProvider {
-    static let liveSource = "En vivo (Antigravity abierto)"
+    static var liveSource: String { L("En vivo (Antigravity abierto)", "Live (Antigravity open)") }
 
     private struct Daemon: Decodable {
         let pid: Int32
@@ -18,7 +18,7 @@ enum AntigravityProvider {
         var st = ProviderStatus(provider: .antigravity)
         let daemons = runningDaemons()
         if daemons.isEmpty {
-            st.error = "Antigravity está cerrado: se muestra el último dato conocido"
+            st.error = L("Antigravity está cerrado: se muestra el último dato conocido", "Antigravity is closed: showing the last known data")
             return st
         }
         for d in daemons {
@@ -31,7 +31,7 @@ enum AntigravityProvider {
                 }
             }
         }
-        st.error = "Antigravity no devolvió la cuota (¿sesión iniciada?)"
+        st.error = L("Antigravity no devolvió la cuota (¿sesión iniciada?)", "Antigravity returned no quota (are you signed in?)")
         return st
     }
 
@@ -108,7 +108,7 @@ enum AntigravityProvider {
         guard !pools.isEmpty else { return false }
 
         let order = ["gemini", "claude", "gpt"]
-        let names = ["gemini": "Modelos Gemini", "claude": "Modelos Claude", "gpt": "Modelos GPT"]
+        let names = ["gemini": L("Modelos Gemini", "Gemini models"), "claude": L("Modelos Claude", "Claude models"), "gpt": L("Modelos GPT", "GPT models")]
         for fam in pools.keys.sorted(by: { (order.firstIndex(of: $0) ?? 99, $0) < (order.firstIndex(of: $1) ?? 99, $1) }) {
             let p = pools[fam]!
             st.windows.append(QuotaWindow(label: names[fam] ?? fam.capitalized, kind: .session,

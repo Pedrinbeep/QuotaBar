@@ -114,7 +114,7 @@ final class StatusBarController: NSObject, NSPopoverDelegate {
     func render() {
         let img = BarRenderer.image(store.barSegments)
         item.button?.image = img
-        item.button?.toolTip = store.barSegments.map { "\($0.provider.name): \($0.text) de la cuota de 5 h" }.joined(separator: "\n")
+        item.button?.toolTip = store.barSegments.map { L("\($0.provider.name): \($0.text) de la cuota de 5 h", "\($0.provider.name): \($0.text) of 5-hour quota") }.joined(separator: "\n")
     }
 
     @objc private func toggle(_ sender: NSStatusBarButton) {

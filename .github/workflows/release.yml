@@ -42,6 +42,11 @@ jobs:
             build/QuotaBar-*.dmg
           generate_release_notes: true
           body: |
+            **Install:** download the `.dmg`, drag QuotaBar to Applications and open it.
+            The app isn't notarized by Apple (it's free and open source): if macOS blocks it the first time,
+            go to *System Settings → Privacy & Security → Open Anyway*, or run
+            `xattr -dr com.apple.quarantine /Applications/QuotaBar.app`.
+
             **Instalación:** descarga el `.dmg`, arrastra QuotaBar a Aplicaciones y ábrela.
             La app no está notarizada por Apple (es gratuita y de código abierto): la primera vez,
             si macOS la bloquea, ve a *Ajustes del Sistema → Privacidad y seguridad → Abrir igualmente*,

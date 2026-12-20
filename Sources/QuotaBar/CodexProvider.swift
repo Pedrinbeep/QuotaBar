@@ -5,8 +5,8 @@ import Foundation
 ///    Nunca renueva ni modifica el token.
 /// 2) Alternativa: el último `rate_limits` que Codex escribió en ~/.codex/sessions/**/*.jsonl.
 enum CodexProvider {
-    static let liveSource = "En vivo (cuenta de ChatGPT)"
-    static let localSource = "Sesiones locales de Codex"
+    static var liveSource: String { L("En vivo (cuenta de ChatGPT)", "Live (ChatGPT account)") }
+    static var localSource: String { L("Sesiones locales de Codex", "Local Codex sessions") }
 
     static func fetch() async -> ProviderStatus {
         let live = await fetchLive()
@@ -28,7 +28,7 @@ enum CodexProvider {
               let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let tokens = obj["tokens"] as? [String: Any],
               let access = tokens["access_token"] as? String else {
-            return .failure("Sin sesión de Codex: ejecuta `codex login` para datos en vivo")
+            return .failure(L("Sin sesión de Codex: ejecuta `codex login` para datos en vivo", "Not signed in to Codex: run `codex login` for live data"))
         }
         var req = URLRequest(url: URL(string: "https://chatgpt.com/backend-api/wham/usage")!)
         req.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
@@ -39,10 +39,10 @@ enum CodexProvider {
         do {
             let (body, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 || code == 403 { return .failure("Sesión de Codex caducada: abre Codex para renovarla") }
+            if code == 401 || code == 403 { return .failure(L("Sesión de Codex caducada: abre Codex para renovarla", "Codex session expired: open Codex to renew it")) }
             guard code == 200, let o = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
                   let rl = o["rate_limit"] as? [String: Any] else {
-                return .failure("ChatGPT respondió HTTP \(code)")
+                return .failure(L("ChatGPT respondió HTTP \(code)", "ChatGPT returned HTTP \(code)"))
             }
             var st = ProviderStatus(provider: .codex)
             for key in ["primary_window", "secondary_window"] {
@@ -56,13 +56,13 @@ enum CodexProvider {
                 let w = st.windows[i]
                 st.windows[i] = QuotaWindow(label: w.label, kind: w.kind, rawUsed: 100, resetsAt: w.resetsAt)
             }
-            guard !st.windows.isEmpty else { return .failure("Respuesta de ChatGPT sin datos de cuota") }
+            guard !st.windows.isEmpty else { return .failure(L("Respuesta de ChatGPT sin datos de cuota", "ChatGPT response had no quota data")) }
             st.plan = (o["plan_type"] as? String).map(planName)
             st.updatedAt = Date()
             st.source = liveSource
             return .success(st)
         } catch {
-            return .failure("Sin conexión con ChatGPT")
+            return .failure(L("Sin conexión con ChatGPT", "Can't reach ChatGPT"))
         }
     }
 
@@ -74,7 +74,7 @@ enum CodexProvider {
         case "business": return "Business"
         case "enterprise": return "Enterprise"
         case "edu": return "Edu"
-        case "free": return "Gratis"
+        case "free": return L("Gratis", "Free")
         default: return p.capitalized
         }
     }
@@ -83,11 +83,11 @@ enum CodexProvider {
         let kind: WindowKind
         let label: String
         switch minutes {
-        case 300: kind = .session; label = "Sesión de 5 h"
-        case 10080: kind = .weekly; label = "Semanal"
+        case 300: kind = .session; label = L("Sesión de 5 h", "5-hour session")
+        case 10080: kind = .weekly; label = L("Semanal", "Weekly")
         default:
             kind = fallbackPrimary ? .session : .weekly
-            label = minutes > 0 ? (minutes >= 1440 ? "\(minutes / 1440) días" : "\(minutes / 60) h") : (fallbackPrimary ? "Sesión" : "Semanal")
+            label = minutes > 0 ? (minutes >= 1440 ? L("\(minutes / 1440) días", "\(minutes / 1440) days") : "\(minutes / 60) h") : (fallbackPrimary ? L("Sesión", "Session") : L("Semanal", "Weekly"))
         }
         return QuotaWindow(label: label, kind: kind, rawUsed: used, resetsAt: reset)
     }
@@ -98,7 +98,7 @@ enum CodexProvider {
         var st = ProviderStatus(provider: .codex)
         let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".codex/sessions")
         guard let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: [.contentModificationDateKey]) else {
-            st.error = "No se encontró ~/.codex/sessions"; return st
+            st.error = L("No se encontró ~/.codex/sessions", "~/.codex/sessions not found"); return st
         }
         var files: [(URL, Date)] = []
         for case let u as URL in en where u.pathExtension == "jsonl" {
@@ -116,7 +116,7 @@ enum CodexProvider {
             }
             if !st.windows.isEmpty { st.updatedAt = mod; st.source = localSource; return st }
         }
-        st.error = "Sin datos de cuota todavía (usa Codex una vez)"
+        st.error = L("Sin datos de cuota todavía (usa Codex una vez)", "No quota data yet (use Codex once)")
         return st
     }
 

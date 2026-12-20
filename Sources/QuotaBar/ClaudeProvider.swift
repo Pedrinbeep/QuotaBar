@@ -5,7 +5,7 @@ import Foundation
 ///    Nunca renueva ni guarda el token.
 /// 2) Alternativa: historial local de la app Claude (sin hora exacta de reinicio).
 enum ClaudeProvider {
-    static let liveSource = "En vivo (cuenta de Claude)"
+    static var liveSource: String { L("En vivo (cuenta de Claude)", "Live (Claude account)") }
 
     static func fetch(previous: ProviderStatus?) async -> ProviderStatus {
         func fail(_ msg: String, transient: Bool) -> ProviderStatus {
@@ -16,7 +16,7 @@ enum ClaudeProvider {
                 return p
             }
             if var h = ClaudeAppHistory.read() {
-                h.error = transient ? msg : "Para datos en vivo: ejecuta `claude` en Terminal (inicia sesión con /login si hace falta)"
+                h.error = transient ? msg : L("Para datos en vivo: ejecuta `claude` en Terminal (inicia sesión con /login si hace falta)", "For live data: run `claude` in Terminal (sign in with /login if needed)")
                 return h
             }
             var s = previous ?? ProviderStatus(provider: .claude)
@@ -26,12 +26,12 @@ enum ClaudeProvider {
 
         let token: (access: String, expiresAt: Date?)
         switch readToken() {
-        case .unreadable: return fail("No se pudo leer el Llavero (¿permiso denegado?)", transient: false)
-        case .noLogin: return fail("Claude Code no tiene sesión iniciada", transient: false)
+        case .unreadable: return fail(L("No se pudo leer el Llavero (¿permiso denegado?)", "Could not read the Keychain (permission denied?)"), transient: false)
+        case .noLogin: return fail(L("Claude Code no tiene sesión iniciada", "Claude Code is not signed in"), transient: false)
         case .token(let a, let e): token = (a, e)
         }
         if let exp = token.expiresAt, exp < Date() {
-            return fail("La sesión de Claude Code caducó: abre `claude` para renovarla", transient: false)
+            return fail(L("La sesión de Claude Code caducó: abre `claude` para renovarla", "Claude Code session expired: open `claude` to renew it"), transient: false)
         }
 
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
@@ -42,30 +42,30 @@ enum ClaudeProvider {
         do {
             let (data, resp) = try await URLSession.shared.data(for: req)
             let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 { return fail("Token de Claude no válido: abre `claude` para renovarlo", transient: false) }
-            if code == 429 { return fail("Demasiadas consultas; reintento en unos minutos", transient: true) }
+            if code == 401 { return fail(L("Token de Claude no válido: abre `claude` para renovarlo", "Invalid Claude token: open `claude` to renew it"), transient: false) }
+            if code == 429 { return fail(L("Demasiadas consultas; reintento en unos minutos", "Too many requests; retrying in a few minutes"), transient: true) }
             guard code == 200, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return fail("Respuesta inesperada de Claude (HTTP \(code))", transient: true)
+                return fail(L("Respuesta inesperada de Claude (HTTP \(code))", "Unexpected response from Claude (HTTP \(code))"), transient: true)
             }
             var st = ProviderStatus(provider: .claude)
             let keys: [(String, String, WindowKind)] = [
-                ("five_hour", "Sesión de 5 h", .session),
-                ("seven_day", "Semanal (todos los modelos)", .weekly),
-                ("seven_day_opus", "Semanal Opus", .other),
-                ("seven_day_sonnet", "Semanal Sonnet", .other),
+                ("five_hour", L("Sesión de 5 h", "5-hour session"), .session),
+                ("seven_day", L("Semanal (todos los modelos)", "Weekly (all models)"), .weekly),
+                ("seven_day_opus", L("Semanal Opus", "Weekly Opus"), .other),
+                ("seven_day_sonnet", L("Semanal Sonnet", "Weekly Sonnet"), .other),
             ]
             for (key, label, kind) in keys {
                 guard let w = obj[key] as? [String: Any], let u = (w["utilization"] as? NSNumber)?.doubleValue else { continue }
                 let reset = (w["resets_at"] as? String).flatMap(Fmt.parseISO)
                 st.windows.append(QuotaWindow(label: label, kind: kind, rawUsed: u, resetsAt: reset))
             }
-            if st.windows.isEmpty { return fail("Respuesta de Claude sin datos de cuota", transient: true) }
+            if st.windows.isEmpty { return fail(L("Respuesta de Claude sin datos de cuota", "Claude response had no quota data"), transient: true) }
             st.updatedAt = Date()
             st.source = liveSource
             st.plan = cachedPlan
             return st
         } catch {
-            return fail("Sin conexión con Claude", transient: true)
+            return fail(L("Sin conexión con Claude", "Can't reach Claude"), transient: true)
         }
     }
 

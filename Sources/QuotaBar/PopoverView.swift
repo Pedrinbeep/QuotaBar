@@ -34,7 +34,7 @@ struct PopoverView: View {
                 .foregroundStyle(.tint)
             VStack(alignment: .leading, spacing: 0) {
                 Text("QuotaBar").font(.headline)
-                Text("Cuota restante de tus IAs").font(.caption).foregroundStyle(.secondary)
+                Text(L("Cuota restante de tus IAs", "Remaining quota of your AIs")).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Button {
@@ -46,7 +46,7 @@ struct PopoverView: View {
                                value: store.refreshing.isEmpty)
             }
             .buttonStyle(.borderless)
-            .help("Refrescar ahora")
+            .help(L("Refrescar ahora", "Refresh now"))
             .keyboardShortcut("r")
         }
     }
@@ -56,10 +56,10 @@ struct PopoverView: View {
             Button {
                 withAnimation(.snappy) { showSettings.toggle() }
             } label: {
-                Label("Ajustes", systemImage: showSettings ? "chevron.up" : "gearshape")
+                Label(L("Ajustes", "Settings"), systemImage: showSettings ? "chevron.up" : "gearshape")
             }
             Spacer()
-            Button("Salir") { NSApplication.shared.terminate(nil) }
+            Button(L("Salir", "Quit")) { NSApplication.shared.terminate(nil) }
                 .keyboardShortcut("q")
         }
         .buttonStyle(.borderless)
@@ -101,7 +101,7 @@ struct ProviderCard: View {
                             .font(.system(size: 22, weight: .bold, design: .rounded))
                             .monospacedDigit()
                             .foregroundStyle(levelColor(w.remaining(at: now)))
-                        Text(w.kind == .session ? "queda (5 h)" : "queda (\(w.label.lowercased()))")
+                        Text(w.kind == .session ? L("queda (5 h)", "left (5 h)") : L("queda (\(w.label.lowercased()))", "left (\(w.label.lowercased()))"))
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 } else if store.refreshing.contains(id) {
@@ -133,7 +133,7 @@ struct ProviderCard: View {
             if let u = st.updatedAt {
                 Text("\(shortSource(st)) · \(relative(u, now: now))")
             } else {
-                Text(store.refreshing.contains(id) ? "Consultando…" : "Sin datos")
+                Text(store.refreshing.contains(id) ? L("Consultando…", "Checking…") : L("Sin datos", "No data"))
             }
         }
         .font(.caption)
@@ -143,19 +143,19 @@ struct ProviderCard: View {
 
     private func shortSource(_ st: ProviderStatus) -> String {
         switch st.source {
-        case CodexProvider.liveSource, ClaudeProvider.liveSource, AntigravityProvider.liveSource: return st.stale ? "último dato" : "en vivo"
-        case CodexProvider.localSource: return "sesiones locales"
-        case ClaudeAppHistory.sourceName: return "historial de la app"
-        default: return "último dato"
+        case CodexProvider.liveSource, ClaudeProvider.liveSource, AntigravityProvider.liveSource: return st.stale ? L("último dato", "last data") : L("en vivo", "live")
+        case CodexProvider.localSource: return L("sesiones locales", "local sessions")
+        case ClaudeAppHistory.sourceName: return L("historial de la app", "app history")
+        default: return L("último dato", "last data")
         }
     }
 
     private func relative(_ d: Date, now: Date) -> String {
         let s = Int(now.timeIntervalSince(d))
-        if s < 60 { return "ahora mismo" }
-        if s < 3600 { return "hace \(s / 60) min" }
-        if s < 86400 { return "hace \(s / 3600) h" }
-        return "hace \(s / 86400) d"
+        if s < 60 { return L("ahora mismo", "just now") }
+        if s < 3600 { return L("hace \(s / 60) min", "\(s / 60) min ago") }
+        if s < 86400 { return L("hace \(s / 3600) h", "\(s / 3600) h ago") }
+        return L("hace \(s / 86400) d", "\(s / 86400) d ago")
     }
 }
 
@@ -172,9 +172,9 @@ struct WindowRow: View {
                     .font(.callout.weight(highlighted ? .semibold : .regular))
                 Spacer()
                 if window.exhausted(at: now) {
-                    Text("AGOTADA").font(.caption2.bold()).foregroundStyle(.red)
+                    Text(L("AGOTADA", "EXHAUSTED")).font(.caption2.bold()).foregroundStyle(.red)
                 } else {
-                    Text("\(Int(rem.rounded())) % libre")
+                    Text(L("\(Int(rem.rounded())) % libre", "\(Int(rem.rounded()))% free"))
                         .font(.callout).monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
@@ -195,11 +195,11 @@ struct WindowRow: View {
     }
 
     private func resetText(_ rem: Double) -> String {
-        if window.isReset(at: now) { return "Reiniciada · \(Int(rem.rounded())) % disponible" }
-        let used = "\(Int(window.used(at: now).rounded())) % usado"
+        if window.isReset(at: now) { return L("Reiniciada · \(Int(rem.rounded())) % disponible", "Reset · \(Int(rem.rounded()))% available") }
+        let used = L("\(Int(window.used(at: now).rounded())) % usado", "\(Int(window.used(at: now).rounded()))% used")
         guard let r = window.resetsAt else { return used }
-        if window.resetIsUpperBound { return "\(used) · se reinicia como tarde \(Fmt.clock(r, from: now))" }
-        return "\(used) · se reinicia en \(Fmt.countdown(to: r, from: now)) (\(Fmt.clock(r, from: now)))"
+        if window.resetIsUpperBound { return L("\(used) · se reinicia como tarde \(Fmt.clock(r, from: now))", "\(used) · resets by \(Fmt.clock(r, from: now)) at the latest") }
+        return L("\(used) · se reinicia en \(Fmt.countdown(to: r, from: now)) (\(Fmt.clock(r, from: now)))", "\(used) · resets in \(Fmt.countdown(to: r, from: now)) (\(Fmt.clock(r, from: now)))")
     }
 }
 
@@ -209,7 +209,7 @@ struct SettingsPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Mostrar en la barra").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            Text(L("Mostrar en la barra", "Show in menu bar")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             HStack(spacing: 8) {
                 ForEach(ProviderID.allCases) { id in
                     let on = store.visible.contains(id)
@@ -230,7 +230,7 @@ struct SettingsPanel: View {
             }
 
             HStack {
-                Text("Antigravity en la barra").font(.callout)
+                Text(L("Antigravity en la barra", "Antigravity in menu bar")).font(.callout)
                 Spacer()
                 Picker("", selection: $store.agPool) {
                     ForEach(AGPool.allCases) { Text($0.title).tag($0) }
@@ -239,9 +239,9 @@ struct SettingsPanel: View {
                 .fixedSize()
             }
 
-            Toggle("Si se agota, mostrar cuánto falta para el reinicio", isOn: $store.showCountdownWhenEmpty)
-            Toggle("Avisar con notificaciones (≤10 % y agotada)", isOn: $store.notificationsOn)
-            Toggle("Abrir al iniciar sesión", isOn: $login)
+            Toggle(L("Si se agota, mostrar cuánto falta para el reinicio", "When exhausted, show time until reset"), isOn: $store.showCountdownWhenEmpty)
+            Toggle(L("Avisar con notificaciones (≤10 % y agotada)", "Notify me (≤10% and exhausted)"), isOn: $store.notificationsOn)
+            Toggle(L("Abrir al iniciar sesión", "Open at login"), isOn: $login)
                 .onChange(of: login) { _, on in
                     do { if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
                     catch { login = SMAppService.mainApp.status == .enabled }
