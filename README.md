@@ -35,11 +35,11 @@ The app follows your Mac's language (English or Spanish).
 ### Requirements
 QuotaBar never asks for passwords; it reuses the sessions you already have:
 - **ChatGPT/Codex:** signed in to [Codex](https://github.com/openai/codex) (`codex login`, app or IDE extension).
-- **Claude Code:** signed in to [Claude Code](https://claude.com/claude-code) (`claude` → `/login`).
+- **Claude Code:** signed in once to [Claude Code](https://claude.com/claude-code) (`claude` → `/login`). After that you don't need to open it: when the session expires, QuotaBar runs Claude Code's own `/usage` command in the background (no model call, 0 tokens) so that it renews itself.
 - **Antigravity:** the Antigravity app open (when closed, the last known value is shown).
 
 Everything is read on your Mac and only sent to each provider's own servers (and `127.0.0.1` for Antigravity).
-Tokens are never stored, shared or refreshed. These endpoints are not documented public APIs and may change.
+QuotaBar never stores or shares tokens; Claude Code renews its own session. These endpoints are not documented public APIs and may change.
 
 ### Build from source
 ```bash
@@ -81,14 +81,14 @@ QuotaBar no pide contraseñas: reutiliza la sesión que ya tienes iniciada en ca
 | IA | Necesitas | De dónde sale el dato |
 |---|---|---|
 | ChatGPT / Codex | Haber iniciado sesión en [Codex](https://github.com/openai/codex) (`codex login`, o la app/extensión) | `~/.codex/auth.json` → `chatgpt.com/backend-api/wham/usage`. Alternativa: `~/.codex/sessions` |
-| Claude Code | Haber iniciado sesión en [Claude Code](https://claude.com/claude-code) (`claude` → `/login`) | Token del Llavero (`Claude Code-credentials`) → `api.anthropic.com/api/oauth/usage`. Alternativa: historial de la app Claude |
+| Claude Code | Haber iniciado sesión una vez en [Claude Code](https://claude.com/claude-code) (`claude` → `/login`). Después no hace falta abrirlo | Token del Llavero (`Claude Code-credentials`) → `api.anthropic.com/api/oauth/usage`. Alternativa: historial de la app Claude |
 | Antigravity | Tener Antigravity abierto | Su servidor local (`~/.gemini/antigravity/daemon/*.json`). Cerrado: último dato conocido |
 
 La primera vez, macOS puede preguntar si QuotaBar puede leer el elemento del Llavero de Claude Code: pulsa **Permitir siempre**.
 
 #### Privacidad
 Todo se lee en tu Mac y solo se habla con los servicios oficiales de cada proveedor (y con `127.0.0.1` para Antigravity).
-Los tokens nunca se guardan, se envían a otro sitio ni se renuevan. El código es corto y está en [`Sources/QuotaBar`](Sources/QuotaBar).
+QuotaBar no guarda los tokens ni los envía a otro sitio. Cuando caduca la sesión de Claude, ejecuta en segundo plano el comando `/usage` del propio Claude Code (sin llamar a ningún modelo, 0 tokens) y es Claude Code quien la renueva. El código es corto y está en [`Sources/QuotaBar`](Sources/QuotaBar).
 
 Estos endpoints no son APIs públicas documentadas: si un proveedor los cambia, esa fila mostrará un aviso hasta que se actualice la app.
 

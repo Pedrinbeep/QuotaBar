@@ -2,7 +2,7 @@ import Foundation
 
 /// Claude Code.
 /// 1) En vivo: token de "Claude Code-credentials" del Llavero → api.anthropic.com/api/oauth/usage.
-///    Nunca renueva ni guarda el token.
+///    Si la sesión caducó, ClaudeRenewer hace que Claude Code la renueve en segundo plano.
 /// 2) Alternativa: historial local de la app Claude (sin hora exacta de reinicio).
 enum ClaudeProvider {
     static var liveSource: String { L("En vivo (cuenta de Claude)", "Live (Claude account)") }
@@ -16,7 +16,7 @@ enum ClaudeProvider {
                 return p
             }
             if var h = ClaudeAppHistory.read() {
-                h.error = transient ? msg : L("Para datos en vivo: ejecuta `claude` en Terminal (inicia sesión con /login si hace falta)", "For live data: run `claude` in Terminal (sign in with /login if needed)")
+                h.error = msg
                 return h
             }
             var s = previous ?? ProviderStatus(provider: .claude)
@@ -24,49 +24,87 @@ enum ClaudeProvider {
             return s
         }
 
-        let token: (access: String, expiresAt: Date?)
-        switch readToken() {
-        case .unreadable: return fail(L("No se pudo leer el Llavero (¿permiso denegado?)", "Could not read the Keychain (permission denied?)"), transient: false)
-        case .noLogin: return fail(L("Claude Code no tiene sesión iniciada", "Claude Code is not signed in"), transient: false)
-        case .token(let a, let e): token = (a, e)
+        var result = readToken()
+        var renewal: ClaudeRenewer.Outcome? = nil
+        if case .token(_, let exp?) = result, exp < Date().addingTimeInterval(30) {
+            (result, renewal) = await renewed()
         }
-        if let exp = token.expiresAt, exp < Date() {
-            return fail(L("La sesión de Claude Code caducó: abre `claude` para renovarla", "Claude Code session expired: open `claude` to renew it"), transient: false)
+        let access: String
+        switch result {
+        case .unreadable: return fail(L("No se pudo leer el Llavero (¿permiso denegado?)", "Could not read the Keychain (permission denied?)"), transient: false)
+        case .noLogin: return fail(signInMessage, transient: false)
+        case .token(let a, let exp):
+            if let exp, exp < Date() { return fail(renewalMessage(renewal), transient: renewal != .notInstalled) }
+            access = a
         }
 
+        var (st, code) = await request(access)
+        // Token rechazado aunque no figure como caducado: se intenta renovar una vez.
+        if code == 401, renewal == nil {
+            (result, renewal) = await renewed(rejected: access)
+            if case .token(let a, _) = result, a != access { (st, code) = await request(a) }
+        }
+        if let st { return st }
+        switch code {
+        case nil: return fail(L("Sin conexión con Claude", "Can't reach Claude"), transient: true)
+        case 401: return fail(renewalMessage(renewal), transient: renewal != .notInstalled)
+        case 429: return fail(L("Demasiadas consultas; reintento en unos minutos", "Too many requests; retrying in a few minutes"), transient: true)
+        case 200: return fail(L("Respuesta de Claude sin datos de cuota", "Claude response had no quota data"), transient: true)
+        case let c?: return fail(L("Respuesta inesperada de Claude (HTTP \(c))", "Unexpected response from Claude (HTTP \(c))"), transient: true)
+        }
+    }
+
+    private static var signInMessage: String {
+        L("Inicia sesión una vez en Claude Code; después se renueva sola", "Sign in to Claude Code once; it renews itself after that")
+    }
+
+    private static func renewalMessage(_ o: ClaudeRenewer.Outcome?) -> String {
+        if o == .notInstalled {
+            return L("Sesión caducada y no encuentro Claude Code para renovarla", "Session expired and Claude Code was not found to renew it")
+        }
+        return L("No se pudo renovar la sesión de Claude; reintento automático. Si continúa, vuelve a iniciar sesión en Claude Code",
+                 "Couldn't renew the Claude session; retrying automatically. If it persists, sign in to Claude Code again")
+    }
+
+    /// Hace que Claude Code renueve la sesión y vuelve a leer el token.
+    private static func renewed(rejected: String? = nil) async -> (TokenResult, ClaudeRenewer.Outcome) {
+        let outcome = await ClaudeRenewer.shared.renew()
+        let result = readToken()
+        if outcome == .ran || outcome == .failed {
+            var ok = false
+            if case .token(let a, let exp) = result { ok = a != rejected && (exp ?? .distantFuture) > Date() }
+            await ClaudeRenewer.shared.report(ok: ok)
+        }
+        return (result, outcome)
+    }
+
+    /// Devuelve el estado si hay datos y el código HTTP (nil si no hubo conexión).
+    private static func request(_ access: String) async -> (ProviderStatus?, Int?) {
         var req = URLRequest(url: URL(string: "https://api.anthropic.com/api/oauth/usage")!)
-        req.setValue("Bearer \(token.access)", forHTTPHeaderField: "Authorization")
+        req.setValue("Bearer \(access)", forHTTPHeaderField: "Authorization")
         req.setValue("oauth-2025-04-20", forHTTPHeaderField: "anthropic-beta")
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.timeoutInterval = 20
-        do {
-            let (data, resp) = try await URLSession.shared.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 401 { return fail(L("Token de Claude no válido: abre `claude` para renovarlo", "Invalid Claude token: open `claude` to renew it"), transient: false) }
-            if code == 429 { return fail(L("Demasiadas consultas; reintento en unos minutos", "Too many requests; retrying in a few minutes"), transient: true) }
-            guard code == 200, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                return fail(L("Respuesta inesperada de Claude (HTTP \(code))", "Unexpected response from Claude (HTTP \(code))"), transient: true)
-            }
-            var st = ProviderStatus(provider: .claude)
-            let keys: [(String, String, WindowKind)] = [
-                ("five_hour", L("Sesión de 5 h", "5-hour session"), .session),
-                ("seven_day", L("Semanal (todos los modelos)", "Weekly (all models)"), .weekly),
-                ("seven_day_opus", L("Semanal Opus", "Weekly Opus"), .other),
-                ("seven_day_sonnet", L("Semanal Sonnet", "Weekly Sonnet"), .other),
-            ]
-            for (key, label, kind) in keys {
-                guard let w = obj[key] as? [String: Any], let u = (w["utilization"] as? NSNumber)?.doubleValue else { continue }
-                let reset = (w["resets_at"] as? String).flatMap(Fmt.parseISO)
-                st.windows.append(QuotaWindow(label: label, kind: kind, rawUsed: u, resetsAt: reset))
-            }
-            if st.windows.isEmpty { return fail(L("Respuesta de Claude sin datos de cuota", "Claude response had no quota data"), transient: true) }
-            st.updatedAt = Date()
-            st.source = liveSource
-            st.plan = cachedPlan
-            return st
-        } catch {
-            return fail(L("Sin conexión con Claude", "Can't reach Claude"), transient: true)
+        guard let (data, resp) = try? await URLSession.shared.data(for: req) else { return (nil, nil) }
+        let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+        guard code == 200, let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, code) }
+        var st = ProviderStatus(provider: .claude)
+        let keys: [(String, String, WindowKind)] = [
+            ("five_hour", L("Sesión de 5 h", "5-hour session"), .session),
+            ("seven_day", L("Semanal (todos los modelos)", "Weekly (all models)"), .weekly),
+            ("seven_day_opus", L("Semanal Opus", "Weekly Opus"), .other),
+            ("seven_day_sonnet", L("Semanal Sonnet", "Weekly Sonnet"), .other),
+        ]
+        for (key, label, kind) in keys {
+            guard let w = obj[key] as? [String: Any], let u = (w["utilization"] as? NSNumber)?.doubleValue else { continue }
+            let reset = (w["resets_at"] as? String).flatMap(Fmt.parseISO)
+            st.windows.append(QuotaWindow(label: label, kind: kind, rawUsed: u, resetsAt: reset))
         }
+        if st.windows.isEmpty { return (nil, code) }
+        st.updatedAt = Date()
+        st.source = liveSource
+        st.plan = cachedPlan
+        return (st, code)
     }
 
     private enum TokenResult { case unreadable, noLogin, token(String, Date?) }

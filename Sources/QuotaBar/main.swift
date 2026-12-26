@@ -27,6 +27,16 @@ if CommandLine.arguments.contains("--dump") {
     RunLoop.main.run()
 }
 
+// Modo depuración: `QuotaBar --renew` ejecuta ahora la renovación en segundo plano de Claude Code.
+if CommandLine.arguments.contains("--renew") {
+    Task {
+        print("CLI: \(ClaudeRenewer.findCLI()?.path ?? "-")")
+        print("Resultado: \(await ClaudeRenewer.shared.renew(force: true))")
+        exit(0)
+    }
+    RunLoop.main.run()
+}
+
 // Modo captura: `QuotaBar --render <carpeta>` guarda la barra y el panel como PNG (para revisar el diseño).
 if let i = CommandLine.arguments.firstIndex(of: "--render"), i + 1 < CommandLine.arguments.count {
     let dir = URL(fileURLWithPath: CommandLine.arguments[i + 1])
